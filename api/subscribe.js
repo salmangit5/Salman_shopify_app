@@ -47,8 +47,8 @@ module.exports = async function (req, res) {
     }
 
     const query = `
-      mutation AppSubscriptionCreate($name: String!, $lineItems: [AppSubscriptionLineItemInput!]!, $returnUrl: URL!, $test: Boolean) {
-        appSubscriptionCreate(name: $name, returnUrl: $returnUrl, lineItems: $lineItems, test: $test) {
+      mutation AppSubscriptionCreate($name: String!, $lineItems: [AppSubscriptionLineItemInput!]!, $returnUrl: URL!, $test: Boolean, $trialDays: Int) {
+        appSubscriptionCreate(name: $name, returnUrl: $returnUrl, lineItems: $lineItems, test: $test, trialDays: $trialDays) {
           userErrors { field message }
           confirmationUrl
           appSubscription { id }
@@ -60,6 +60,7 @@ module.exports = async function (req, res) {
       name: "Salman Smart Products Pro",
       returnUrl: returnUrl,
       test: false,
+      trialDays: 7,
       lineItems: [{
         plan: {
           appRecurringPricingDetails: {
@@ -95,3 +96,4 @@ module.exports = async function (req, res) {
     return res.status(500).json({ error: err.message });
   }
 };
+  
