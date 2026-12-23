@@ -1,7 +1,7 @@
 module.exports = async function (req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const shop = req.body.shop || process.env.SHOPIFY_SHOP;
+  const { shop, sessionToken } = req.body;
   if (!shop) return res.status(400).json({ error: 'Shop URL missing hai' });
 
   const clientId = process.env.SHOPIFY_CLIENT_ID;
@@ -9,47 +9,37 @@ module.exports = async function (req, res) {
   const returnUrl = `https://${shop}/admin/apps`;
 
   try {
-    let refreshToken = process.env.SHOPIFY_REFRESH_TOKEN;
-    let fallbackAccessToken = process.env.SHOPIFY_ADMIN_ACCESS_TOKEN;
+    let accessToken = '';
 
-    if (process.env.STORAGE_REST_API_URL && process.env.STORAGE_REST_API_TOKEN) {
-      try {
-        const dbRes = await fetch(`${process.env.STORAGE_REST_API_URL}/get/${shop}`, {
-          headers: { Authorization: `Bearer ${process.env.STORAGE_REST_API_TOKEN}` }
-        });
-        const dbText = await dbRes.text();
-        if (dbText.startsWith('{')) {
-          const dbData = JSON.parse(dbText);
-          if (dbData && dbData.result) {
-            const parsed = typeof dbData.result === 'string' ? JSON.parse(dbData.result) : dbData.result;
-            if (parsed.refresh_token) refreshToken = parsed.refresh_token;
-            if (parsed.access_token) fallbackAccessToken = parsed.access_token;
-          }
-        }
-      } catch (dbErr) {}
-    }
-
-    let accessToken = fallbackAccessToken;
-    if (refreshToken) {
+    if (sessionToken) {
       const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({
           client_id: clientId,
           client_secret: clientSecret,
-          grant_type: 'refresh_token',
-          refresh_token: refreshToken
+          grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+          subject_token: sessionToken,
+          subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
+          requested_token_type: 'urn:shopify:params:oauth:token-type:offline-access-token',
+          expiring: 1
         })
       });
-      const tokenText = await tokenRes.text();
-      if (tokenText.startsWith('{')) {
-        const tokenData = JSON.parse(tokenText);
-        if (tokenData.access_token) accessToken = tokenData.access_token;
+      const tokenData = await tokenRes.json();
+      if (tokenData.access_token) {
+        accessToken = tokenData.access_token;
+        if (process.env.STORAGE_REST_API_URL && process.env.STORAGE_REST_API_TOKEN) {
+          await fetch(`${process.env.STORAGE_REST_API_URL}/set/${shop}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${process.env.STORAGE_REST_API_TOKEN}` },
+            body: JSON.stringify({ access_token: tokenData.access_token, refresh_token: tokenData.refresh_token || '' })
+          });
+        }
       }
     }
 
     if (!accessToken) {
-      return res.status(401).json({ error: 'Store ka token nahi mila, pehle app install karein' });
+      return res.status(401).json({ error: 'Session token nahi mila — page reload karke dobara dabayein' });
     }
 
     const query = `
@@ -86,12 +76,7 @@ module.exports = async function (req, res) {
       body: JSON.stringify({ query, variables })
     });
 
-    const resultText = await gqlRes.text();
-    if (!resultText.startsWith('{')) {
-      return res.status(400).json({ error: 'Shopify se ghalat jawab aaya: ' + resultText.slice(0, 80) });
-    }
-
-    const result = JSON.parse(resultText);
+    const result = await gqlRes.json();
     const subData = result.data?.appSubscriptionCreate;
 
     if (subData?.userErrors?.length > 0) {
@@ -102,8 +87,9 @@ module.exports = async function (req, res) {
       return res.status(200).json({ confirmationUrl: subData.confirmationUrl });
     }
 
-    return res.status(400).json({ error: result.errors?.[0]?.message || 'Subscription creation failed' });
+    return res.status(400).json({ error: result.errors?.[0]?.message || 'Billing failed' });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 };
+
