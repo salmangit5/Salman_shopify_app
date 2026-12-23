@@ -13,15 +13,20 @@ module.exports = async function (req, res) {
     let fallbackAccessToken = process.env.SHOPIFY_ADMIN_ACCESS_TOKEN;
 
     if (process.env.STORAGE_REST_API_URL && process.env.STORAGE_REST_API_TOKEN) {
-      const dbRes = await fetch(`${process.env.STORAGE_REST_API_URL}/get/${shop}`, {
-        headers: { Authorization: `Bearer ${process.env.STORAGE_REST_API_TOKEN}` }
-      });
-      const dbData = await dbRes.json();
-      if (dbData && dbData.result) {
-        const parsed = typeof dbData.result === 'string' ? JSON.parse(dbData.result) : dbData.result;
-        if (parsed.refresh_token) refreshToken = parsed.refresh_token;
-        if (parsed.access_token) fallbackAccessToken = parsed.access_token;
-      }
+      try {
+        const dbRes = await fetch(`${process.env.STORAGE_REST_API_URL}/get/${shop}`, {
+          headers: { Authorization: `Bearer ${process.env.STORAGE_REST_API_TOKEN}` }
+        });
+        const dbText = await dbRes.text();
+        if (dbText.startsWith('{')) {
+          const dbData = JSON.parse(dbText);
+          if (dbData && dbData.result) {
+            const parsed = typeof dbData.result === 'string' ? JSON.parse(dbData.result) : dbData.result;
+            if (parsed.refresh_token) refreshToken = parsed.refresh_token;
+            if (parsed.access_token) fallbackAccessToken = parsed.access_token;
+          }
+        }
+      } catch (dbErr) {}
     }
 
     let accessToken = fallbackAccessToken;
@@ -36,9 +41,10 @@ module.exports = async function (req, res) {
           refresh_token: refreshToken
         })
       });
-      const tokenData = await tokenRes.json();
-      if (tokenData.access_token) {
-        accessToken = tokenData.access_token;
+      const tokenText = await tokenRes.text();
+      if (tokenText.startsWith('{')) {
+        const tokenData = JSON.parse(tokenText);
+        if (tokenData.access_token) accessToken = tokenData.access_token;
       }
     }
 
@@ -59,7 +65,7 @@ module.exports = async function (req, res) {
     const variables = {
       name: "Salman Smart Products Pro",
       returnUrl: returnUrl,
-      test: false,
+      test: true,
       trialDays: 7,
       lineItems: [{
         plan: {
@@ -80,20 +86,24 @@ module.exports = async function (req, res) {
       body: JSON.stringify({ query, variables })
     });
 
-    const result = await gqlRes.json();
+    const resultText = await gqlRes.text();
+    if (!resultText.startsWith('{')) {
+      return res.status(400).json({ error: 'Shopify se ghalat jawab aaya: ' + resultText.slice(0, 80) });
+    }
+
+    const result = JSON.parse(resultText);
     const subData = result.data?.appSubscriptionCreate;
 
     if (subData?.userErrors?.length > 0) {
-      return res.status(400).json({ error: subData.userErrors[0].message, details: subData.userErrors });
+      return res.status(400).json({ error: subData.userErrors[0].message });
     }
 
     if (subData?.confirmationUrl) {
       return res.status(200).json({ confirmationUrl: subData.confirmationUrl });
     }
 
-    return res.status(400).json({ error: 'Subscription creation failed', details: result });
+    return res.status(400).json({ error: result.errors?.[0]?.message || 'Subscription creation failed' });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 };
-  
