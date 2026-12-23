@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="shopify-api-key" content="YOUR_FIRST_APP_CLIENT_ID" />
+  <script src="https://shopify.com"></script>
   <title>Salman Smart Products Pro</title>
   <style>
     * { box-sizing: border-box; }
@@ -94,7 +96,7 @@
 
   <script>
     var params = new URLSearchParams(window.location.search);
-    var shopUrl = params.get('shop') || 'salman-luxury.myshopify.com';
+    var shopUrl = (window.shopify && window.shopify.config && window.shopify.config.shop) || params.get('shop') || 'salman-luxury.myshopify.com';
     var productsData = [];
 
     function showNotice(text, type) {
@@ -103,8 +105,24 @@
       box.className = 'banner ' + (type || 'info');
     }
 
+    async function syncToken() {
+      try {
+        if (window.shopify && window.shopify.idToken) {
+          var st = await window.shopify.idToken();
+          if (st) {
+            await fetch('/api/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ shop: shopUrl, sessionToken: st })
+            });
+          }
+        }
+      } catch (e) {}
+    }
+
     async function startBilling() {
       showNotice('Connecting to Shopify Billing ($5/mo)...', 'info');
+      await syncToken();
       try {
         var res = await fetch('/api/subscribe', {
           method: 'POST',
@@ -125,6 +143,7 @@
     }
 
     async function verifySubscription() {
+      await syncToken();
       try {
         var res = await fetch('/api/check-sub?shop=' + encodeURIComponent(shopUrl));
         var data = await res.json();
@@ -159,8 +178,8 @@
       var totalQty = 0;
       var lowQty = 0;
       for (var i = 0; i < productsData.length; i++) {
-        var p = productsData.at(i);
-        var v = (p.variants && p.variants.length > 0) ? p.variants.at(0) : {};
+        var p = productsData[i];
+        var v = (p.variants && p.variants.length > 0) ? p.variants[0] : {};
         var q = v.inventory_quantity !== undefined ? parseInt(v.inventory_quantity, 10) : 0;
         totalQty += q;
         if (q < 5) lowQty++;
@@ -177,17 +196,16 @@
       var shown = 0;
 
       for (var i = 0; i < productsData.length; i++) {
-        var p = productsData.at(i);
+        var p = productsData[i];
         if (p.title.toLowerCase().indexOf(q) === -1) continue;
         shown++;
-        var v = (p.variants && p.variants.length > 0) ? p.variants.at(0) : {};
+        var v = (p.variants && p.variants.length > 0) ? p.variants[0] : {};
         var price = v.price || '0.00';
         var stock = v.inventory_quantity !== undefined ? parseInt(v.inventory_quantity, 10) : 0;
         var badge = stock < 5 ? '<span class="tag-low">LOW STOCK</span>' : '<span class="tag-ok">IN STOCK</span>';
 
         out += '<div class="card">' +
           '<div class="card-left">' +
-    
             '<h4>' + p.title + ' ' + badge + '</h4>' +
             '<p>Price: <strong>$' + price + '</strong> &bull; Stock: <strong>' + stock + '</strong></p>' +
           '</div>' +
