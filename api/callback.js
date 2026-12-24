@@ -22,14 +22,19 @@ module.exports = async function (req, res) {
         access_token: data.access_token || ''
       });
 
-      await fetch(`${process.env.STORAGE_REST_API_URL}/set/${shop}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${process.env.STORAGE_REST_API_TOKEN}`,
-          'Content-Type': 'application/json'
-        },
-        body: tokenData
-      });
+      const redisUrl = process.env.REDIS_TOK_KV_REST_API_URL;
+      const redisToken = process.env.REDIS_TOK_KV_REST_API_TOKEN;
+
+      if (redisUrl && redisToken) {
+        await fetch(`${redisUrl}/set/${shop}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${redisToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: tokenData
+        });
+      }
     }
 
     res.redirect(`https://${shop}/admin/apps`);
