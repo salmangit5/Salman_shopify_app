@@ -8,6 +8,9 @@ module.exports = async function (req, res) {
   const clientSecret = process.env.SHOPIFY_CLIENT_SECRET;
   const returnUrl = `https://${shop}/admin/apps`;
 
+  const redisUrl = process.env.REDIS_TOK_KV_REST_API_URL;
+  const redisToken = process.env.REDIS_TOK_KV_REST_API_TOKEN;
+
   try {
     let accessToken = '';
 
@@ -28,18 +31,29 @@ module.exports = async function (req, res) {
       const tokenData = await tokenRes.json();
       if (tokenData.access_token) {
         accessToken = tokenData.access_token;
-        if (process.env.STORAGE_REST_API_URL && process.env.STORAGE_REST_API_TOKEN) {
-          await fetch(`${process.env.STORAGE_REST_API_URL}/set/${shop}`, {
+        if (redisUrl && redisToken) {
+          await fetch(`${redisUrl}/set/${shop}`, {
             method: 'POST',
-            headers: { Authorization: `Bearer ${process.env.STORAGE_REST_API_TOKEN}` },
+            headers: { Authorization: `Bearer ${redisToken}` },
             body: JSON.stringify({ access_token: tokenData.access_token, refresh_token: tokenData.refresh_token || '' })
           });
         }
       }
     }
 
+    if (!accessToken && redisUrl && redisToken) {
+      const getRes = await fetch(`${redisUrl}/get/${shop}`, {
+        headers: { Authorization: `Bearer ${redisToken}` }
+      });
+      const getData = await getRes.json();
+      if (getData.result) {
+        const parsed = typeof getData.result === 'string' ? JSON.parse(getData.result) : getData.result;
+        accessToken = parsed.access_token || '';
+      }
+    }
+
     if (!accessToken) {
-      return res.status(401).json({ error: 'Session token nahi mila — page reload karke dobara dabayein' });
+      return res.status(401).json({ error: 'Store ka token nahi mila — pehle app install karein' });
     }
 
     const query = `
@@ -92,4 +106,3 @@ module.exports = async function (req, res) {
     return res.status(500).json({ error: err.message });
   }
 };
-
