@@ -4,14 +4,16 @@ module.exports = async function (req, res) {
 
   const clientId = process.env.SHOPIFY_CLIENT_ID;
   const clientSecret = process.env.SHOPIFY_CLIENT_SECRET;
+  const redisUrl = process.env.REDIS_TOK_KV_REST_API_URL;
+  const redisToken = process.env.REDIS_TOK_KV_REST_API_TOKEN;
 
   try {
     let refreshToken = process.env.SHOPIFY_REFRESH_TOKEN;
     let accessToken = process.env.SHOPIFY_ADMIN_ACCESS_TOKEN;
 
-    if (process.env.STORAGE_REST_API_URL && process.env.STORAGE_REST_API_TOKEN) {
-      const dbRes = await fetch(`${process.env.STORAGE_REST_API_URL}/get/${shop}`, {
-        headers: { Authorization: `Bearer ${process.env.STORAGE_REST_API_TOKEN}` }
+    if (redisUrl && redisToken) {
+      const dbRes = await fetch(`${redisUrl}/get/${shop}`, {
+        headers: { Authorization: `Bearer ${redisToken}` }
       });
       const dbData = await dbRes.json();
       if (dbData && dbData.result) {
