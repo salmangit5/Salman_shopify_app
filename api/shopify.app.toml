@@ -1,0 +1,24 @@
+name = "Salman Smart Products"
+client_id = "APNA_CLIENT_ID_YAHAN_LIKHEIN"
+application_url = "https://salmanshopifyapp.vercel.app/"
+embedded = true
+
+[access_scopes]
+scopes = "write_products,read_products,read_orders,write_orders"
+
+[auth]
+redirect_urls = [
+  "https://salmanshopifyapp.vercel.app/",
+  "https://salmanshopifyapp.vercel.app/api/callback"
+]
+
+[webhooks]
+api_version = "2026-01"
+
+  [[webhooks.subscriptions]]
+  topics = [ "app/uninstalled" ]
+  uri = "https://vercel.app"
+
+  [[webhooks.subscriptions]]
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+  uri = "https://vercel.app"
