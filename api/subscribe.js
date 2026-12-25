@@ -56,32 +56,6 @@ module.exports = async function (req, res) {
       return res.status(401).json({ error: 'Store ka token nahi mila — pehle app install karein' });
     }
 
-    // Pehle check karein ke kya subscription pehle se ACTIVE hai
-    const checkQuery = `{
-      currentAppInstallation {
-        activeSubscriptions {
-          id
-          status
-        }
-      }
-    }`;
-
-    const checkRes = await fetch(`https://${shop}/admin/api/2026-01/graphql.json`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': accessToken
-      },
-      body: JSON.stringify({ query: checkQuery })
-    });
-
-    const checkResult = await checkRes.json();
-    const activeSubs = checkResult.data?.currentAppInstallation?.activeSubscriptions || [];
-    if (activeSubs.some(s => s.status === 'ACTIVE')) {
-      return res.status(200).json({ alreadyActive: true, message: 'Aap ka Pro Plan pehle se Active hai!' });
-    }
-
-    // Agar active nahi hai toh naya payment approval link banayein
     const query = `
       mutation AppSubscriptionCreate($name: String!, $lineItems: [AppSubscriptionLineItemInput!]!, $returnUrl: URL!, $test: Boolean, $trialDays: Int) {
         appSubscriptionCreate(name: $name, returnUrl: $returnUrl, lineItems: $lineItems, test: $test, trialDays: $trialDays) {
