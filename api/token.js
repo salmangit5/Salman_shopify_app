@@ -4,6 +4,9 @@ module.exports = async function (req, res) {
   const { shop, sessionToken } = req.body;
   if (!shop || !sessionToken) return res.status(400).json({ error: 'Missing data' });
 
+  const redisUrl = process.env.REDIS_TOK_KV_REST_API_URL;
+  const redisToken = process.env.REDIS_TOK_KV_REST_API_TOKEN;
+
   try {
     const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
       method: 'POST',
@@ -20,10 +23,10 @@ module.exports = async function (req, res) {
     });
     const data = await tokenRes.json();
 
-    if (data.access_token && process.env.STORAGE_REST_API_URL && process.env.STORAGE_REST_API_TOKEN) {
-      await fetch(`${process.env.STORAGE_REST_API_URL}/set/${shop}`, {
+    if (data.access_token && redisUrl && redisToken) {
+      await fetch(`${redisUrl}/set/${shop}`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${process.env.STORAGE_REST_API_TOKEN}` },
+        headers: { Authorization: `Bearer ${redisToken}` },
         body: JSON.stringify({ access_token: data.access_token, refresh_token: data.refresh_token || '' })
       });
       return res.status(200).json({ success: true });
