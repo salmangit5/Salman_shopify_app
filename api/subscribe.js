@@ -57,8 +57,22 @@ module.exports = async function (req, res) {
     }
 
     const query = `
-      mutation AppSubscriptionCreate($name: String!, $lineItems: [AppSubscriptionLineItemInput!]!, $returnUrl: URL!, $test: Boolean, $trialDays: Int) {
-        appSubscriptionCreate(name: $name, returnUrl: $returnUrl, lineItems: $lineItems, test: $test, trialDays: $trialDays) {
+      mutation AppSubscriptionCreate(
+        $name: String!,
+        $lineItems: [AppSubscriptionLineItemInput!]!,
+        $returnUrl: URL!,
+        $test: Boolean,
+        $trialDays: Int,
+        $replacementBehavior: AppSubscriptionReplacementBehavior
+      ) {
+        appSubscriptionCreate(
+          name: $name,
+          returnUrl: $returnUrl,
+          lineItems: $lineItems,
+          test: $test,
+          trialDays: $trialDays,
+          replacementBehavior: $replacementBehavior
+        ) {
           userErrors { field message }
           confirmationUrl
           appSubscription { id }
@@ -71,6 +85,7 @@ module.exports = async function (req, res) {
       returnUrl: returnUrl,
       test: true,
       trialDays: 7,
+      replacementBehavior: "STANDARD",
       lineItems: [{
         plan: {
           appRecurringPricingDetails: {
@@ -101,7 +116,8 @@ module.exports = async function (req, res) {
       return res.status(200).json({ confirmationUrl: subData.confirmationUrl });
     }
 
-    return res.status(400).json({ error: result.errors?.[0]?.message || 'Billing failed' });
+    const rawError = result.errors?.[0]?.message || JSON.stringify(result);
+    return res.status(400).json({ error: rawError });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
