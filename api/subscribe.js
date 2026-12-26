@@ -13,7 +13,22 @@ module.exports = async function (req, res) {
 
   try {
     let accessToken = '';
+    let refreshToken = '';
 
+    // 1. Pehle Redis se saved access_token aur refresh_token nikalein
+    if (redisUrl && redisToken) {
+      const getRes = await fetch(`${redisUrl}/get/${shop}`, {
+        headers: { Authorization: `Bearer ${redisToken}` }
+      });
+      const getData = await getRes.json();
+      if (getData.result) {
+        const parsed = typeof getData.result === 'string' ? JSON.parse(getData.result) : getData.result;
+        accessToken = parsed.access_token || '';
+        refreshToken = parsed.refresh_token || '';
+      }
+    }
+
+    // 2. Agar sessionToken aaya hai toh naya token exchange karein
     if (sessionToken) {
       const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
         method: 'POST',
@@ -31,24 +46,32 @@ module.exports = async function (req, res) {
       const tokenData = await tokenRes.json();
       if (tokenData.access_token) {
         accessToken = tokenData.access_token;
+        if (tokenData.refresh_token) refreshToken = tokenData.refresh_token;
         if (redisUrl && redisToken) {
           await fetch(`${redisUrl}/set/${shop}`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${redisToken}` },
-            body: JSON.stringify({ access_token: tokenData.access_token, refresh_token: tokenData.refresh_token || '' })
+            body: JSON.stringify({ access_token: accessToken, refresh_token: refreshToken })
           });
         }
       }
     }
 
-    if (!accessToken && redisUrl && redisToken) {
-      const getRes = await fetch(`${redisUrl}/get/${shop}`, {
-        headers: { Authorization: `Bearer ${redisToken}` }
+    // 3. Agar refreshToken maujood hai toh us se fresh access_token hasil karein (taake kabhi expire na ho)
+    if (refreshToken) {
+      const refreshRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: clientId,
+          client_secret: clientSecret,
+          grant_type: 'refresh_token',
+          refresh_token: refreshToken
+        })
       });
-      const getData = await getRes.json();
-      if (getData.result) {
-        const parsed = typeof getData.result === 'string' ? JSON.parse(getData.result) : getData.result;
-        accessToken = parsed.access_token || '';
+      const refreshData = await refreshRes.json();
+      if (refreshData.access_token) {
+        accessToken = refreshData.access_token;
       }
     }
 
